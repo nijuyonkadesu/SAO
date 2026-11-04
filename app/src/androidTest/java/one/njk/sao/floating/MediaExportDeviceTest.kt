@@ -177,6 +177,33 @@ class MediaExportDeviceTest {
         } finally { bitmap.recycle(); input.delete() }
     }
 
+    @Test fun telegramStickersFitOrKeepSourceSizeWhileWhatsappStaysPaddedSquare(): Unit=runBlocking {
+        val large=picture(1600,1000); val small=picture(300,200); val compliantWebp=picture(600,400,Bitmap.CompressFormat.WEBP_LOSSLESS)
+        fun bounds(file: File)=BitmapFactory.Options().apply { inJustDecodeBounds=true; BitmapFactory.decodeFile(file.path,this) }
+        try {
+            val largeExports=MediaExports(app,Files(large)); val largeItem=item("image/png")
+            val telegram=largeExports.prepare(largeItem,ExportRendition.STICKER_WEBP,StickerRequirements.TELEGRAM)
+            val sourceSized=largeExports.prepare(largeItem,ExportRendition.STICKER_WEBP,StickerRequirements.TELEGRAM_AT_SOURCE_SIZE)
+            val whatsapp=largeExports.prepare(largeItem,ExportRendition.STICKER_WEBP,StickerRequirements.WHATSAPP)
+            val smallTelegram=MediaExports(app,Files(small)).prepare(item("image/png"),ExportRendition.STICKER_WEBP,StickerRequirements.TELEGRAM)
+            val reused=MediaExports(app,Files(compliantWebp)).prepare(item("image/webp"),ExportRendition.STICKER_WEBP,StickerRequirements.TELEGRAM)
+            try {
+                bounds(telegram.file).let { assertEquals("image/webp",it.outMimeType); assertEquals(799,it.outWidth); assertEquals(499,it.outHeight) }
+                assertTrue(telegram.file.length()<=512*1024)
+                BitmapFactory.decodeFile(telegram.file.path).let { bitmap ->
+                    try {
+                        assertEquals(Color.RED,bitmap.getPixel(200,250)); assertEquals(Color.BLUE,bitmap.getPixel(600,250))
+                    } finally { bitmap.recycle() }
+                }
+                bounds(sourceSized.file).let { assertEquals("image/webp",it.outMimeType); assertEquals(1600,it.outWidth); assertEquals(1000,it.outHeight) }
+                assertTrue(sourceSized.file.length()<=512*1024)
+                bounds(whatsapp.file).let { assertEquals(512,it.outWidth); assertEquals(512,it.outHeight) }
+                bounds(smallTelegram.file).let { assertEquals(300,it.outWidth); assertEquals(200,it.outHeight) }
+                assertArrayEquals(compliantWebp.readBytes(),reused.file.readBytes())
+            } finally { listOf(telegram,sourceSized,whatsapp,smallTelegram,reused).forEach { it.file.delete() } }
+        } finally { listOf(large,small,compliantWebp).forEach(File::delete) }
+    }
+
     @Test fun actualAnimationCannotBeFlattenedByAnIncorrectSourceFlag(): Unit=runBlocking {
         val input=fixture("floating/hello.gif")
         try {

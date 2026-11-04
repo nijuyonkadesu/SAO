@@ -16,6 +16,8 @@
     <string name="floating_preview">Preview picker</string>
     <string name="floating_prefer_stickers">Prefer stickers</string>
     <string name="floating_stickers_description">Use sticker delivery when supported. Otherwise prepare ordinary media.</string>
+    <string name="floating_fit_telegram_stickers">Fit Telegram stickers</string>
+    <string name="floating_fit_telegram_stickers_description">On: images larger than 799 px are reduced so Telegram keeps them as stickers. Off: stickers keep their original size; Telegram sends images 800 px or larger as photos.</string>
     <string name="floating_overlay_permission">Draw over other apps</string>
     <string name="floating_overlay_description">Required to display the floating icon.</string>
     <string name="floating_usage_permission">Detect the current app</string>

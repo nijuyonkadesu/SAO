@@ -155,9 +155,9 @@ See [gesture verification and screenshots](../diagnostics/picker-hold-drag/READM
 
 | Dock action | Payload and behavior |
 | --- | --- |
-| Copy | Copies the centered item: JPEG for ordinary static media, original GIF/video for animation, transparent 512 × 512 PNG for WhatsApp or WebP for Telegram with Sticker preference. Actual copy status is inline. |
+| Copy | Copies the centered item: JPEG for ordinary static media, original GIF/video for animation, transparent 512 × 512 PNG for WhatsApp or a WebP for Telegram with Sticker preference (at most 799 px per side while **Fit Telegram stickers** is on, the source size while it is off). Actual copy status is inline. |
 | Paste | Explicitly copies, closes, and requests `ACTION_PASTE` once in the verified original editor. Requires optional assistance. Without Vector, Discord accepts image URIs including GIFs, while video and Instagram clipboard Paste remain unavailable. Never presses Send. |
-| Sticker | Telegram/fork: static 512 × 512 WebP of at most 100 KB sent through the client's document route to the exact originating/configured package. Provider MIME remains image/webp. WhatsApp: optional verified native LSPosed handler. Disabled for GIF/video or absent capability. |
+| Sticker | Telegram/fork: static WebP of at most 512 KiB, keeping the source aspect ratio and fitted within 799 px per side unless **Fit Telegram stickers** is off, sent through the client's document route to the exact originating/configured package. Provider MIME remains image/webp. WhatsApp: optional verified native LSPosed handler. Disabled for GIF/video or absent capability. |
 | Instagram Paste | Optional API-102 bridge; a verified original-DM lease sends photos through the keyboard handler and MP4/WebM through the compatible gallery handler. GIF retains the DM recipient picker. |
 | Media / Attach / DM | Ordinary media handoff to the exact supported app, or Android sharesheet when the target is unknown. Discord labels this action Attach and receives original GIF/video bytes with their MIME and a URI read grant. Instagram uses only its exported DM receiver, labeled DM; no Feed/Stories fallback. See [Instagram delivery](instagram-dm-delivery.md) for APK evidence and authenticated-client limits. |
 

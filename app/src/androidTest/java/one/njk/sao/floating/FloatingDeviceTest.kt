@@ -756,8 +756,8 @@ class FloatingDeviceTest {
                 assertEquals(TelegramDelivery.DOCUMENT_MIME, response.get().getStringExtra("mime"))
                 assertEquals("image/webp", response.get().getStringExtra("provider_mime"))
                 assertEquals("sticker_document", response.get().getStringExtra("classification"))
-                assertEquals(512, response.get().getIntExtra("width", 0)); assertEquals(512, response.get().getIntExtra("height", 0))
-                assertTrue(response.get().getIntExtra("length", 0) <= 100 * 1024)
+                assertTrue(response.get().getIntExtra("width", 0) in 1..799 && response.get().getIntExtra("height", 0) in 1..799)
+                assertTrue(response.get().getIntExtra("length", 0) <= StickerRequirements.TELEGRAM.maxBytes)
                 assertNull(response.get().getStringExtra("error")); assertTrue(response.get().getIntExtra("length", 0) > 0)
             }
         } finally { app.unregisterReceiver(receiver); preferences.telegramPackages(previous) }

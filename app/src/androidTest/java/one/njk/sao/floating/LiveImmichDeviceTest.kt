@@ -169,7 +169,8 @@ class LiveImmichDeviceTest {
                     it.contentResolver.openInputStream(clip.getItemAt(0).uri)!!.use { stream ->
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeStream(stream, null, bounds)
-                        assertEquals("image/webp", bounds.outMimeType); assertEquals(512, bounds.outWidth); assertEquals(512, bounds.outHeight)
+                        assertEquals("image/webp", bounds.outMimeType)
+                        assertTrue(bounds.outWidth in 1..799 && bounds.outHeight in 1..799)
                     }
                     it.findViewById<Chip>(R.id.prefer_stickers).performClick()
                 }

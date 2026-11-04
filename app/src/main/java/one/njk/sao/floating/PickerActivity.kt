@@ -803,7 +803,7 @@ class PickerActivity : AppCompatActivity() {
             }
         }
         var media = if(rendition==ExportRendition.MEDIA) exports.compatible(item,mime) { GifConversionDialog.confirm(this,it) }
-            else exports.prepare(item,rendition,DeliveryPolicy.stickerRequirements(receivingTarget))
+            else exports.prepare(item,rendition,DeliveryPolicy.stickerRequirements(receivingTarget,options.fitTelegramStickers))
         if(rendition==ExportRendition.MEDIA) media=limitAttachment(item,media)
         if (receivingTarget == MessagingTarget.INSTAGRAM) {
             val receiver = withContext(dispatchers.io) { InstagramDelivery.receiver(packageManager, media.mimeType) }
@@ -834,7 +834,7 @@ class PickerActivity : AppCompatActivity() {
         var media = when {
             instagram && InstagramStickerFormat.isRendition(mime) -> exports.nativeStickerInput(item)
             rendition==ExportRendition.MEDIA -> exports.compatible(item,mime) { GifConversionDialog.confirm(this,it) }
-            else -> exports.prepare(item,rendition,DeliveryPolicy.stickerRequirements(target))
+            else -> exports.prepare(item,rendition,DeliveryPolicy.stickerRequirements(target,options.fitTelegramStickers))
         }
         if(rendition==ExportRendition.MEDIA) {
             media=limitAttachment(item,media)

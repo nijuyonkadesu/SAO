@@ -22,8 +22,11 @@ enum class ExportRendition { MEDIA, STICKER_PNG, STICKER_WEBP }
 data class DeliveryChoice(val rendition: ExportRendition, val mediaFallback: Boolean)
 
 object DeliveryPolicy {
-    fun stickerRequirements(target: MessagingTarget) =
-        if(target==MessagingTarget.TELEGRAM) StickerRequirements.TELEGRAM else StickerRequirements.WHATSAPP
+    fun stickerRequirements(target: MessagingTarget, fitTelegramStickers: Boolean) = when {
+        target != MessagingTarget.TELEGRAM -> StickerRequirements.WHATSAPP
+        fitTelegramStickers -> StickerRequirements.TELEGRAM
+        else -> StickerRequirements.TELEGRAM_AT_SOURCE_SIZE
+    }
     // Discord's native composer receives image/* URIs, including GIFs, but not video/*.
     // Verified against the unmodified 348.10 composer; see docs/discord-apk-analysis.md.
     fun supportsPaste(item: MediaItem, target: MessagingTarget) = when (target) {

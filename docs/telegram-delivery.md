@@ -7,8 +7,8 @@ and clipboard paste produced a photo attachment.
 
 1. `DeliveryPolicy.clipboard` previously allowed a sticker rendition only for WhatsApp. Every
    Telegram target therefore received a white-background JPEG and the media-fallback status,
-   even while the UI mode chip said Sticker. Static Telegram selections now copy a transparent
-   512×512 WebP; Media mode still copies JPEG, and GIFs retain their original animation.
+   even while the UI mode chip said Sticker. Static Telegram selections now copy a WebP that keeps
+   the source aspect ratio with both sides at most 799 px; Media mode still copies JPEG, and GIFs retain their original animation.
 2. Nagram X's published `nu.gpu.nagram` / `nu.gpu.nagramx` packages were not built-in Telegram
    targets. They are now recognized automatically. Other package names retain the explicit
    Telegram app-picker/manual mapping; exact recipient packages are never substituted.
@@ -42,7 +42,10 @@ Pinned official Telegram source: commit `f2908b14133bbffbf7ab04f641ecb5bfaf53324
 - [SendMessagesHelper](https://github.com/DrKLO/Telegram/blob/f2908b14133bbffbf7ab04f641ecb5bfaf533242/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java):
   WebP recognition in `prepareSendingMedia` and native `TL_documentAttributeSticker` creation
   in document preparation. The imported-document dimension condition is nonzero width/height
-  no greater than 800; SAO uses 512×512 and a 100 KiB bound.
+  no greater than 800, and `shouldSendWebPAsSticker` sends a WebP as a sticker only when both
+  sides are below 800; otherwise the paste becomes a compressed photo. SAO fits Telegram
+  stickers within 799 px without enlarging them, under a 512 KiB bound; the **Fit Telegram
+  stickers** setting can turn the reduction off.
 - [MediaController](https://github.com/DrKLO/Telegram/blob/f2908b14133bbffbf7ab04f641ecb5bfaf533242/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java):
   URI byte-signature detection, provider display-name lookup, and preservation of filenames
   while copying a shared file into Telegram's private cache.

@@ -39,6 +39,9 @@ internal data class MediaExportKey(val item: MediaItem, val policy: MediaExportP
                     is MediaExportPolicy.Prepared -> {
                         field("prepared"); field(operation.rendition.name)
                         data.writeInt(operation.sticker.maxBytes)
+                        if (operation.rendition != ExportRendition.MEDIA) {
+                            field(StaticStickerEncoder.CACHE_REVISION); field(operation.sticker.frame.cacheIdentity)
+                        }
                     }
                     MediaExportPolicy.CompatibleMp4 -> field("compatible-mp4")
                     MediaExportPolicy.AsGif -> field("gif-gifski-1.34-q90-lossy-no-upscale-v2")

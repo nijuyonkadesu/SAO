@@ -110,6 +110,9 @@ class FloatingSettingsFragment : Fragment() {
             preferStickers.setOnCheckedChangeListener { _, checked ->
                 if (!updating) viewLifecycleOwner.lifecycleScope.launch { preferences.preferStickers(checked) }
             }
+            fitTelegramStickers.setOnCheckedChangeListener { _, checked ->
+                if (!updating) viewLifecycleOwner.lifecycleScope.launch { preferences.fitTelegramStickers(checked) }
+            }
             pasteAssistance.setOnCheckedChangeListener { _, checked ->
                 if (!updating) viewLifecycleOwner.lifecycleScope.launch { preferences.pasteAssistance(checked) }
             }
@@ -119,6 +122,7 @@ class FloatingSettingsFragment : Fragment() {
                 launch { preferences.options.collect { options ->
                     updating = true
                     renderToggle(binding.preferStickers, options.preferStickers, R.string.floating_prefer_stickers)
+                    renderToggle(binding.fitTelegramStickers, options.fitTelegramStickers, R.string.floating_fit_telegram_stickers)
                     renderToggle(binding.pasteAssistance, options.pasteAssistance, R.string.floating_paste_assistance)
                     renderToggle(binding.autoHide, options.autoHide, R.string.floating_auto_hide)
                     renderToggle(binding.showOnLaunch, options.showOnLaunch, R.string.floating_show_on_launch)
