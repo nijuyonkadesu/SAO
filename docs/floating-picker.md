@@ -225,10 +225,13 @@ clipboard available for manual paste.
 
 **Root Paste assistance** is a separate opt-in for devices where the accessibility service is
 blocked in the target app. When it is enabled, Paste still prefers a verified native handler
-and then the captured accessibility editor; only when neither can dispatch does SAO wait for
-the target app to return to the foreground and run one `su -c` `KEYCODE_PASTE`. The clipboard
-payload and read grant are identical in every route, so root cannot weaken or replace a
-working native or accessibility handover.
+and then the captured accessibility editor; only when neither can dispatch does SAO run one
+`su -c` root command. That command polls the window manager until the target package owns the
+focused window, then waits for that package's input connection to become the served editor,
+all within bounded timeouts. If the input-method diagnostics are unavailable it falls back to
+a short fixed settle before sending `KEYCODE_PASTE`. The clipboard payload and read grant are
+identical in every route, so root cannot weaken or replace a working native or accessibility
+handover.
 
 ## Modern LSPosed bridge
 

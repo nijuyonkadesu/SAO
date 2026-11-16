@@ -51,7 +51,6 @@ class PickerActivity : AppCompatActivity() {
     @Inject lateinit var usage: UsageRecorder
     @Inject lateinit var emojiKeywords: one.njk.sao.floating.emoji.EmojiKeywords
     @Inject lateinit var suggestionRequests: one.njk.sao.floating.search.SuggestionRequests
-    @Inject lateinit var foreground: ForegroundAppDetector
     private val model: PickerViewModel by viewModels()
     private val sourcesModel: SourceProfilesViewModel by viewModels()
     private val searchOptions: SearchOptionsViewModel by viewModels()
@@ -790,27 +789,10 @@ class PickerActivity : AppCompatActivity() {
     private fun rootPaste(pkg: String, event: UsageEvent) {
         val context = applicationContext
         deliveryScope.launch {
-            val reached = if (foreground.hasAccess()) withTimeoutOrNull(6000) {
-                while (foreground.capturePackage() != pkg) delay(100)
-                true
-            } == true else { delay(900); true }
-            val pasted = reached && withContext(dispatchers.io) { rootPasteCommand() }
+            val pasted = withContext(dispatchers.io) { RootPaste.paste(context, pkg) }
             usage.record(event.copy(outcome = if (pasted) UsageOutcome.ACCEPTED else UsageOutcome.FAILED))
             if (!pasted) Toast.makeText(context, R.string.floating_paste_unavailable, Toast.LENGTH_SHORT).show()
         }
-    }
-    private fun rootPasteCommand(): Boolean {
-        val process = try {
-            ProcessBuilder("su", "-c", "sleep 0.4; input keyevent KEYCODE_PASTE").redirectErrorStream(true).start()
-        } catch (error: Exception) {
-            if (one.njk.sao.BuildConfig.DEBUG) android.util.Log.d("SAO_PASTE", "root launch ${error.message}")
-            return false
-        }
-        val done = try { process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
-        if (!done) { process.destroyForcibly(); return false }
-        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        if (one.njk.sao.BuildConfig.DEBUG) android.util.Log.d("SAO_PASTE", "root exit=${process.exitValue()} output=$output")
-        return process.exitValue() == 0
     }
     private suspend fun share(item: MediaItem, rendition: ExportRendition) {
         val receivingPackage = targetPackage
