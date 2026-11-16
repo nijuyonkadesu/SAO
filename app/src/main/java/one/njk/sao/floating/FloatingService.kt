@@ -265,12 +265,10 @@ class FloatingService : Service() {
         scope.launch {
             // Reject stale sticky restarts after a dismissal committed in another callback.
             if (!runtime.isRequested()) { stopSelf(); return@launch }
+            scope.launch { NativeBridgeVisibility.prepare(applicationContext) }
             if (!FloatingSession.active.value) {
                 FloatingSession.active(true)
-                scope.launch {
-                    NativeBridgeVisibility.prepare(applicationContext)
-                    NativeBridgeVisibility.notifyActive(applicationContext, true)
-                }
+                NativeBridgeVisibility.notifyActive(applicationContext, true)
             }
             cancelIdle()
             wantsVisible = true

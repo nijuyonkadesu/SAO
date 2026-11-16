@@ -34,7 +34,8 @@ data class FloatingOptions(val preferStickers: Boolean = true, val pasteAssistan
     val browseSequence: Boolean = false, val longPressMs: Int = DEFAULT_LONG_PRESS_MS,
     val showOnLaunch: Boolean = true, val showEmojiShortcuts: Boolean = false,
     val emojiShortcuts: String = EmojiShortcuts.DEFAULT,
-    val motionDelivery: MotionDelivery = MotionDelivery.ORIGINAL, val fitTelegramStickers: Boolean = true) {
+    val motionDelivery: MotionDelivery = MotionDelivery.ORIGINAL, val fitTelegramStickers: Boolean = true,
+    val forcePasteAssistance: Boolean = false) {
     companion object {
         const val DEFAULT_LONG_PRESS_MS = 160
         const val MIN_LONG_PRESS_MS = 100
@@ -46,6 +47,7 @@ data class FloatingOptions(val preferStickers: Boolean = true, val pasteAssistan
 class FloatingPreferences @Inject constructor(@ApplicationContext private val context: Context) {
     private val stickers = booleanPreferencesKey("prefer_stickers")
     private val paste = booleanPreferencesKey("paste_assistance")
+    private val forcePaste = booleanPreferencesKey("force_paste_assistance")
     private val edge = booleanPreferencesKey("edge_end")
     private val position = floatPreferencesKey("vertical_position")
     private val hide = booleanPreferencesKey("auto_hide")
@@ -65,7 +67,7 @@ class FloatingPreferences @Inject constructor(@ApplicationContext private val co
             (it[hold] ?: FloatingOptions.DEFAULT_LONG_PRESS_MS).coerceIn(FloatingOptions.MIN_LONG_PRESS_MS, FloatingOptions.MAX_LONG_PRESS_MS),
             it[launch] ?: true, it[emojiRow] ?: false, it[emojiList] ?: EmojiShortcuts.DEFAULT,
             MotionDelivery.entries.firstOrNull { route -> route.name==(it[motionRoute] ?: it[legacyInstagramRoute]) } ?: MotionDelivery.ORIGINAL,
-            it[telegramStickerFit] ?: true)
+            it[telegramStickerFit] ?: true, it[forcePaste] ?: false)
     }
     suspend fun fitTelegramStickers(value: Boolean) { context.floatingDataStore.edit { it[telegramStickerFit] = value } }
     suspend fun motionDelivery(value: MotionDelivery) { context.floatingDataStore.edit { it[motionRoute]=value.name; it.remove(legacyInstagramRoute) } }
@@ -77,6 +79,7 @@ class FloatingPreferences @Inject constructor(@ApplicationContext private val co
     suspend fun current() = options.first()
     suspend fun preferStickers(value: Boolean) { context.floatingDataStore.edit { it[stickers] = value } }
     suspend fun pasteAssistance(value: Boolean) { context.floatingDataStore.edit { it[paste] = value } }
+    suspend fun forcePasteAssistance(value: Boolean) { context.floatingDataStore.edit { it[forcePaste] = value } }
     suspend fun autoHide(value: Boolean) { context.floatingDataStore.edit { it[hide] = value } }
     suspend fun showOnLaunch(value: Boolean) { context.floatingDataStore.edit { it[launch] = value } }
     suspend fun idleSeconds(value: Int) { context.floatingDataStore.edit { it[idle] = value.coerceIn(3, 10) } }

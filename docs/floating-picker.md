@@ -156,7 +156,7 @@ See [gesture verification and screenshots](../diagnostics/picker-hold-drag/READM
 | Dock action | Payload and behavior |
 | --- | --- |
 | Copy | Copies the centered item: JPEG for ordinary static media, original GIF/video for animation, transparent 512 × 512 PNG for WhatsApp or a WebP for Telegram with Sticker preference (at most 799 px per side while **Fit Telegram stickers** is on, the source size while it is off). Actual copy status is inline. |
-| Paste | Explicitly copies, closes, and requests `ACTION_PASTE` once in the verified original editor. Requires optional assistance. Without Vector, Discord accepts image URIs including GIFs, while video and Instagram clipboard Paste remain unavailable. Never presses Send. |
+| Paste | Explicitly copies, closes, and requests `ACTION_PASTE` once in the verified original editor, falling back to one root `KEYCODE_PASTE` only when Root Paste is enabled and the accessibility anchor cannot be used. Requires optional assistance. WhatsApp and WhatsApp Business receive the clipboard media through a gallery copy under `Pictures/SAO` (or `Movies/SAO`) with an explicit read grant, because those hosts cannot resolve SAO's FileProvider authority on current Android 15 builds; other apps keep the exported FileProvider URI. Without Vector, Discord accepts image URIs including GIFs, while video and Instagram clipboard Paste remain unavailable. Never presses Send. |
 | Sticker | Telegram/fork: static WebP of at most 512 KiB, keeping the source aspect ratio and fitted within 799 px per side unless **Fit Telegram stickers** is off, sent through the client's document route to the exact originating/configured package. Provider MIME remains image/webp. WhatsApp: optional verified native LSPosed handler. Disabled for GIF/video or absent capability. |
 | Instagram Paste | Optional API-102 bridge; a verified original-DM lease sends photos through the keyboard handler and MP4/WebM through the compatible gallery handler. GIF retains the DM recipient picker. |
 | Media / Attach / DM | Ordinary media handoff to the exact supported app, or Android sharesheet when the target is unknown. Discord labels this action Attach and receives original GIF/video bytes with their MIME and a URI read grant. Instagram uses only its exported DM receiver, labeled DM; no Feed/Stories fallback. See [Instagram delivery](instagram-dm-delivery.md) for APK evidence and authenticated-client limits. |
@@ -223,6 +223,13 @@ focused field is not guessed. Browsing the picker does not expire the selection;
 opening another picker or stopping assistance clears it. Failure leaves the
 clipboard available for manual paste.
 
+**Root Paste assistance** is a separate opt-in for devices where the accessibility service is
+blocked in the target app. When it is enabled, Paste still prefers a verified native handler
+and then the captured accessibility editor; only when neither can dispatch does SAO wait for
+the target app to return to the foreground and run one `su -c` `KEYCODE_PASTE`. The clipboard
+payload and read grant are identical in every route, so root cannot weaken or replace a
+working native or accessibility handover.
+
 ## Modern LSPosed bridge
 
 This module targets **libxposed API 102.0.0**, using `XposedModule` lifecycle
@@ -250,14 +257,25 @@ highlights/copies immediately; neither selecting nor toggling delivery mode invo
 native handler. A rejected native request is never retried through clipboard assistance.
 
 The floating service bootstraps Android 11+ package visibility by granting each installed
-scoped host read access to one isolated **zero-byte** FileProvider file. The hosts' manifests
+scoped host read access to one isolated **zero-byte** FileProvider file, and re-creates that
+grant on every service start because package replacement clears it. The hosts' manifests
 cannot declare SAO in `<queries>`; a no-query API 35 probe reproduced a failed explicit
 service bind without this grant. The grant exposes no exported media or configuration.
 Android makes the granting package visible to URI-grant recipients; see
 [automatic package visibility](https://developer.android.com/training/package-visibility/automatic).
 The bridge's package/UID checks in both directions remain mandatory. Binding allows at
-most three attempts per resume with backoff to accommodate a first-start visibility race.
-Media insertion is still dispatched once.
+most three attempts per resume with backoff, including the startup handshake, so a host that
+starts after SAO can still connect. Media insertion is still dispatched once.
+
+### Known limitation: WhatsApp bridge visibility
+
+On Android 15 with Vector, the WhatsApp host still reports that `one.njk.sao` is not
+visible even while this grant is active (`module package invisible one.njk.sao` in
+logcat, and no binding in `dumpsys activity services` for `NativeBridgeService`). It
+therefore cannot bind the bridge or resolve SAO's FileProvider. Its clipboard Paste uses
+the gallery copy above, but its native sticker/media route stays unavailable until the
+host can resolve the module package. Restoring it requires a different transport, such as
+an implicit broadcast carrying the media payload, rather than another provider grant.
 
 Lifecycle hooks are installed independently of host adapter initialization. The picker
 shows a per-app disabled reason and host version for unsupported hooks, missing editor,

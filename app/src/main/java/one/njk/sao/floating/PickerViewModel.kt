@@ -117,7 +117,7 @@ class PickerViewModel @Inject constructor(private val source: MediaSource,
             try {
                 val options = preferences.current()
                 val choice = DeliveryPolicy.clipboard(item, prefer ?: options.preferStickers, target)
-                val media = exports.prepare(item, choice.rendition, DeliveryPolicy.stickerRequirements(target, options.fitTelegramStickers))
+                val media = clipboard.shared(exports.prepare(item, choice.rendition, DeliveryPolicy.stickerRequirements(target, options.fitTelegramStickers)), target)
                 if (source.owns(item) && clipboard.publish(item, media, request, version)) copyStatus.value = when {
                     item.isVideo -> one.njk.sao.R.string.picker_video_copied
                     item.animated -> one.njk.sao.R.string.picker_gif_copied
@@ -151,7 +151,8 @@ class PickerViewModel @Inject constructor(private val source: MediaSource,
         val mime=DeliveryPolicy.mediaMime(item.mimeType,target,item.hasMotion,options.motionDelivery)
         val media = delivery(if(choice.rendition==ExportRendition.MEDIA) exports.compatible(item,mime,gifCheck)
             else exports.prepare(item,choice.rendition,DeliveryPolicy.stickerRequirements(target,options.fitTelegramStickers)))
-        return source.owns(item) && clipboard.publish(item, media, request, version, recordUsage=false)
+        val delivered = clipboard.shared(media, target)
+        return source.owns(item) && clipboard.publish(item, delivered, request, version, recordUsage=false)
     }
     override fun onCleared() { session.releaseSequence(visibilityOwner); request.next(); pickerVisible(false) }
 

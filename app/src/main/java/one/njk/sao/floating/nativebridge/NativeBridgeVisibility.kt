@@ -29,11 +29,12 @@ internal object NativeBridgeVisibility {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         } catch (_: java.io.IOException) { return@withContext }
         catch (_: IllegalArgumentException) { return@withContext }
+        runCatching { context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         for (host in hosts) try {
             context.packageManager.getApplicationInfo(host, 0)
             context.grantUriPermission(host, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: android.content.pm.PackageManager.NameNotFoundException) { }
         catch (_: SecurityException) { }
-        catch (_: IllegalArgumentException) { } // Package uninstalled between lookup and grant.
+        catch (_: IllegalArgumentException) { }
     }
 }

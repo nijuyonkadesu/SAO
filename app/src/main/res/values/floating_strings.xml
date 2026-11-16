@@ -24,6 +24,8 @@
     <string name="floating_usage_description">Optional Usage Access chooses the best format for the current app.</string>
     <string name="floating_paste_assistance">Paste assistance</string>
     <string name="floating_paste_description">Optionally request Paste in your messaging app after a selection. You stay in control of sending.</string>
+    <string name="floating_force_paste_assistance">Root Paste assistance</string>
+    <string name="floating_force_paste_description">Fall back to a root Paste key event only when the accessibility editor is unavailable. Grant SAO root access when prompted.</string>
     <string name="floating_accessibility_settings">Enable Paste assistance</string>
     <string name="floating_accessibility_description">SAO requests Paste only after you choose Paste in the floating picker. It does not read conversation text or press Send.</string>
     <string name="floating_permission_granted">Granted</string>

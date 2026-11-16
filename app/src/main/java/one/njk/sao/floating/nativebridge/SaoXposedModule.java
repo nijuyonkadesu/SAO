@@ -353,15 +353,21 @@ public final class SaoXposedModule extends XposedModule {
                 catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
                 Intent intent = new Intent().setComponent(new ComponentName(modulePackage,
                     "one.njk.sao.floating.nativebridge.NativeBridgeService"));
-                if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) bound = false;
-            } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException error) { bound = false; }
+                if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+                    bound = false; log(android.util.Log.DEBUG, "SAO", processName + " bind returned false for " + modulePackage);
+                }
+            } catch (android.content.pm.PackageManager.NameNotFoundException error) {
+                bound = false; log(android.util.Log.DEBUG, "SAO", processName + " module package invisible " + modulePackage);
+            } catch (RuntimeException error) {
+                bound = false; log(android.util.Log.DEBUG, "SAO", processName + " bind failed " + error.getClass().getSimpleName());
+            }
             if (!bound) main.post(() -> {
                 // Visibility bootstrap may race the first resume. At most three bind attempts
                 // per resume, with backoff. No media insertion is retried.
-                if (nativeActive && attempt < 2 && resumed) main.postDelayed(() -> {
-                    if (nativeActive && resumed) bind(context, attempt + 1);
+                if (attempt < 2 && resumed) main.postDelayed(() -> {
+                    if (resumed) bind(context, attempt + 1);
                 }, attempt == 0 ? 250 : 1000);
-                else if (nativeActive) warn("Bridge bind rejected for " + processName);
+                else warn((nativeActive ? "Bridge bind rejected for " : "Bridge handshake rejected for ") + processName);
             });
         });
     }
@@ -373,7 +379,10 @@ public final class SaoXposedModule extends XposedModule {
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder service) {
             bridgeIo.execute(() -> {
-                try { INativeBridge.Stub.asInterface(service).registerClient(host.getPackageName(), client); }
+                try {
+                    INativeBridge.Stub.asInterface(service).registerClient(host.getPackageName(), client);
+                    log(android.util.Log.DEBUG, "SAO", processName + " bridge connected");
+                }
                 catch (Exception error) { main.post(() -> { unbind(); warn("Bridge registration rejected"); }); }
             });
         }
