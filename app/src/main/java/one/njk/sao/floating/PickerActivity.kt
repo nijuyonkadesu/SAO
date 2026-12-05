@@ -7,6 +7,7 @@ import one.njk.sao.usage.*
 
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -870,6 +871,10 @@ class PickerActivity : AppCompatActivity() {
             // The native host already displayed preparation details; keep that feedback.
             if(outcome==NativeInsertResult.PREPARATION_FAILED ||
                 sticker && outcome==NativeInsertResult.ACCEPTED) return@launch
+            if(discord && outcome==NativeInsertResult.REJECTED) {
+                nativeRejectedFallback(pkg,item,action)
+                return@launch
+            }
             Toast.makeText(context, when {
                 outcome == NativeInsertResult.UNKNOWN -> R.string.picker_native_uncertain
                 outcome == NativeInsertResult.REJECTED -> R.string.floating_native_rejected
@@ -883,6 +888,27 @@ class PickerActivity : AppCompatActivity() {
             }, Toast.LENGTH_LONG).show()
         }
         finish()
+    }
+    /** A definitive native rejection dispatched nothing, so the explicit Paste may continue
+     *  through the already prepared clipboard editor (or Root Paste when opted in). UNKNOWN
+     *  never reaches here: an uncertain host operation is never repeated. */
+    private suspend fun nativeRejectedFallback(pkg: String, item: MediaItem, action: UsageAction) {
+        val context = applicationContext
+        val clip = withContext(dispatchers.main) {
+            context.getSystemService(ClipboardManager::class.java)?.primaryClip
+        }
+        if (clip == null || clip.itemCount == 0 || clip.description.getMimeType(0).startsWith("text/")) {
+            withContext(dispatchers.main) { inlineFailure(R.string.floating_native_rejected) }
+            return
+        }
+        val event = mediaUsage(action, UsageSurface.PICKER, item, target.usageTarget(), UsageRoute.ACCESSIBILITY)
+        val token = PasteAssistService.prepareTarget()?.takeIf { it.packageName == pkg }?.token
+        if (token != null && PasteAssistService.requestPaste(token, pkg, event)) return
+        if (options.forcePasteAssistance) {
+            val pasted = withContext(dispatchers.io) { RootPaste.paste(context, pkg) }
+            usage.record(event.copy(outcome = if (pasted) UsageOutcome.ACCEPTED else UsageOutcome.FAILED))
+            if (!pasted) Toast.makeText(context, R.string.floating_paste_unavailable, Toast.LENGTH_SHORT).show()
+        } else usage.record(event.copy(outcome = UsageOutcome.FAILED))
     }
     private suspend fun limitAttachment(item: MediaItem, media: ExportedMedia): ExportedMedia {
         val maximum=AttachmentSizePolicy.warningLimit(target) ?: return media

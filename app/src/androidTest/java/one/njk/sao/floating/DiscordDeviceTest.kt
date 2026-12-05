@@ -219,6 +219,20 @@ class DiscordDeviceTest {
         }
     }
 
+    @Test fun discordClipboardUsesGalleryHandoverWithExplicitReadGrant() = runBlocking {
+        val local = LocalMediaSource(app)
+        val gif = local.all().first { it.mimeType == "image/gif" }
+        val original = InstrumentationRegistry.getInstrumentation().context.assets.open(gif.asset).use { it.readBytes() }
+        val exported = MediaExports(app, local).prepare(gif, ExportRendition.MEDIA)
+        val shared = ClipboardPublisher(app, FloatingDispatchers()).shared(exported, MessagingTarget.DISCORD)
+        assertNotEquals("Discord cannot resolve SAO's FileProvider on Android 15", exported.uri, shared.uri)
+        assertTrue(shared.uri.toString().startsWith("content://media/"))
+        val uid = app.packageManager.getPackageUid("com.discord", 0)
+        assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+            app.checkUriPermission(shared.uri, -1, uid, Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        assertArrayEquals(original, app.contentResolver.openInputStream(shared.uri)!!.use { it.readBytes() })
+    }
+
     private fun verifyHandoff(exported: ExportedMedia, bytes: ByteArray) {
         val nonce = UUID.randomUUID().toString()
         val ready = CountDownLatch(1)

@@ -1,8 +1,11 @@
 package one.njk.sao.floating.nativebridge
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
@@ -10,6 +13,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import one.njk.sao.floating.FloatingSession
 
@@ -134,7 +138,7 @@ object NativeBridgeRegistry {
         } ?: "waiting_editor",
         state.getString("host_version").orEmpty().take(40),
         state.getString("video_status").orEmpty().takeIf {
-            it in setOf("gallery_loading", "gallery_unavailable", "ambiguous_composer", "waiting_editor", "thread_unresolved", "pending_metadata", "media_restricted", "sender_missing", "ready")
+            it in setOf("gallery_loading", "gallery_unavailable", "ambiguous_composer", "waiting_editor", "thread_unresolved", "pending_metadata", "media_restricted", "sender_missing", "draft_unavailable", "ready")
         }.orEmpty(), state.getInt("bridge_revision"),
         state.getString("host_build").orEmpty().take(20).filter(Char::isDigit),
         state.getString("gif_status").orEmpty().takeIf {
@@ -153,7 +157,8 @@ object NativeBridgeRegistry {
         clients.clear(); cached.clear()
         sessionState.value = emptyMap(); statusState.value = emptyMap(); insertState.value = emptySet(); connection.value = false
     }
-    fun available(packageName: String?) = FloatingSession.active.value && packageName != null && clients[packageName]?.binder?.isBinderAlive == true
+    fun available(packageName: String?) = FloatingSession.active.value && packageName != null &&
+        (clients[packageName]?.binder?.isBinderAlive == true || packageName == "com.discord")
     fun supports(packageName: String?, session: String?, mimeType: String): Boolean =
         available(packageName) && packageName !in insertState.value && session != null && sessionState.value[packageName]?.let {
             it.session == session && mimeType in it.mimeTypes
@@ -182,12 +187,49 @@ object NativeBridgeRegistry {
             catch (_: RuntimeException) { null }
             finally { client.operation.unlock() }
         }
-        selections.singleOrNull()
+        selections.singleOrNull() ?: syntheticDiscordSelection(packageName)
+    }
+    private fun syntheticDiscordSelection(packageName: String?): Selection? {
+        if (packageName != null && packageName != "com.discord") return null
+        if (!FloatingSession.active.value) return null
+        val host = "com.discord"
+        val token = UUID.randomUUID().toString()
+        val types = setOf("image/jpeg", "image/png", "image/gif", "video/mp4", "video/webm")
+        val selection = Selection(host, token, types)
+        sessionState.update { it + (host to selection) }
+        cached[host] = selection to SystemClock.elapsedRealtime()
+        return selection
+    }
+    private suspend fun insertByBroadcast(context: Context, packageName: String, uri: Uri,
+        mimeType: String, session: String): NativeInsertResult {
+        if (packageName != "com.discord") return NativeInsertResult.REJECTED
+        val token = UUID.randomUUID().toString()
+        val reply = CompletableDeferred<Int>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (token == intent.getStringExtra("token") && reply.isActive)
+                    reply.complete(intent.getIntExtra("result", NativeInsertResult.REJECTED.wireValue))
+            }
+        }
+        val filter = IntentFilter(NativeBridgeProtocol.INSERT_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(receiver, filter)
+        try {
+            val request = Intent(NativeBridgeProtocol.INSERT)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .putExtra("token", token).putExtra("uri", uri).putExtra("mime", mimeType)
+                .putExtra("session", session).putExtra("requestId", SystemClock.elapsedRealtimeNanos())
+            context.sendBroadcast(request)
+            return NativeInsertResult.fromWire(withTimeout(4000) { reply.await() })
+        } catch (_: TimeoutCancellationException) {
+            return NativeInsertResult.UNKNOWN
+        }
+        finally { runCatching { context.unregisterReceiver(receiver) } }
     }
     suspend fun insert(context: Context, packageName: String, uri: Uri, mimeType: String,
         session: String): NativeInsertResult = withContext(Dispatchers.IO) {
         if (!FloatingSession.active.value) return@withContext NativeInsertResult.REJECTED
-        val client = clients[packageName] ?: return@withContext NativeInsertResult.REJECTED
+        val client = clients[packageName] ?: return@withContext insertByBroadcast(context, packageName, uri, mimeType, session)
         if (!client.operation.tryLock()) return@withContext NativeInsertResult.REJECTED
         var granted = false
         var dispatched = false

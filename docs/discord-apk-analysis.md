@@ -170,3 +170,20 @@ React upload. Device tests cover both actions/formats, original bytes, unavailab
 capabilities and one-use/chat-change guards using local fixtures. Authenticated staging,
 preview and upload through Vector still require a phone check. Changed native contracts
 disable the route. No new polling, background tasks or framework hooks were added.
+
+## Rooted-client fallback repair (2026-12-02)
+
+On Android 15 a rooted Discord host cannot resolve SAO's FileProvider clipboard URI without
+an explicit grant, so neither accessibility paste nor the root `KEYCODE_PASTE` fallback could
+insert the staged picture or GIF. A discarded draft of this adapter had also removed the
+native draft event and the draft-revision lease. The native adapter and listener hook are
+restored, and Discord clipboard payloads now use the same gallery copy with an explicit read
+grant that repaired WhatsApp. When an advertised Discord native lease is *definitively*
+rejected before dispatch, the explicit Paste continues once through the prepared editor (or
+Root Paste when enabled); an uncertain `UNKNOWN` result is never repeated. A device test
+verifies the gallery URI, the read grant and unchanged GIF bytes under the Discord target.
+
+HMA-OSS's `xposed` preset hides Xposed modules from scoped apps, so Discord can no longer see or
+bind SAO when that preset is applied to `com.discord`. Keep the template but add `one.njk.sao`
+to `ignoredPackagesForPresets` in the HMA config; otherwise the native bridge silently falls
+back and video paste arrives with undefined metadata.

@@ -435,7 +435,8 @@ class FloatingService : Service() {
         scope.launch {
             try {
                 val deadline = android.os.SystemClock.elapsedRealtime() + 250
-                val detected = withTimeoutOrNull(150) { foreground.await() }
+                val detected = withTimeoutOrNull(150) { foreground.await() } ?:
+                    withContext(dispatchers.io) { detector.captureRoot() }
                 val original = withTimeoutOrNull(maxOf(1, deadline - android.os.SystemClock.elapsedRealtime())) { capture.await() }
                 if (!FloatingSession.active.value) return@launch
                 val nativeSelection = NativeBridgeRegistry.beginSelection(original?.packageName ?: detected)

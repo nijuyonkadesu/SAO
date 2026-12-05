@@ -181,7 +181,19 @@ final class NativeEditorSession {
         @Override public void close() { content.close(); }
     }
     String rejectionReason() { return rejection; }
+    /** Broadcast transport has no published session token; validate the editor itself. */
+    boolean insertBroadcast(Activity current, boolean resumed, Uri uri, String mimeType, long requestId) {
+        if (!accepts(current, resumed, uri, mimeType, null, requestId, true)) return false;
+        lastRequest = requestId; session = null;
+        try {
+            PreparedNativeContent content = policy.prepareContent(current.getApplicationContext(), uri, mimeType);
+            return content != null && content.insert(editor.get(), input);
+        } catch (Exception | LinkageError error) { return false; }
+    }
     boolean accepts(Activity current, boolean resumed, Uri uri, String mimeType, String expected, long requestId) {
+        return accepts(current, resumed, uri, mimeType, expected, requestId, false);
+    }
+    private boolean accepts(Activity current, boolean resumed, Uri uri, String mimeType, String expected, long requestId, boolean broadcast) {
         refreshCapabilities(editor.get());
         if (uri == null || !"content".equals(uri.getScheme()) || !authority.equals(uri.getAuthority()) ||
             !Arrays.asList(mimeTypes).contains(mimeType)) return false;
@@ -193,7 +205,8 @@ final class NativeEditorSession {
             } else clear();
             return false;
         }
-        if (!resumed || !current.hasWindowFocus() || (!view.hasFocus() && !receiveContent) || expected == null || !expected.equals(session) ||
+        if (!resumed || !current.hasWindowFocus() || (!view.hasFocus() && !receiveContent) ||
+            (!broadcast && (expected == null || !expected.equals(session))) ||
             requestId <= lastRequest || clock.getAsLong() - created > MAX_AGE_MS) return false;
         return true; // Current capabilities were refreshed before validating this request.
     }

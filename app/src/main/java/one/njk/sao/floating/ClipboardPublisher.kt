@@ -35,9 +35,12 @@ class ClipboardPublisher @Inject constructor(@ApplicationContext private val con
     private val exports: MediaExportStore = MediaExportStore(context,dispatchers),
     private val usage: UsageRecorder = NoUsageRecorder) {
     private val publications = Mutex()
+    /** Hosts that cannot resolve one.njk.sao's FileProvider need a MediaStore URI. */
+    private val galleryTargets = setOf(MessagingTarget.WHATSAPP, MessagingTarget.WHATSAPP_BUSINESS,
+        MessagingTarget.DISCORD)
     suspend fun shared(media: ExportedMedia, target: MessagingTarget): ExportedMedia =
         withContext(dispatchers.io) {
-            if (!target.isWhatsapp) return@withContext media
+            if (target !in galleryTargets) return@withContext media
             val uri = gallery(media)
             val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
             for (pkg in target.packages) try {

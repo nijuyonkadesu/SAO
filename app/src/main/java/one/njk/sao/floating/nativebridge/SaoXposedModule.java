@@ -135,6 +135,25 @@ public final class SaoXposedModule extends XposedModule {
         String senderPermission = modulePackage + ".permission.NATIVE_CONTROL";
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, senderPermission, main, Context.RECEIVER_EXPORTED);
         else context.registerReceiver(receiver, filter, senderPermission, main);
+        BroadcastReceiver insert = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                String token = intent.getStringExtra("token");
+                Uri uri = intent.getParcelableExtra("uri");
+                int result = !(client instanceof HostClient host) || token == null || uri == null ?
+                    NativeInsertResult.REJECTED.wireValue :
+                    host.performInsertBroadcast(uri, intent.getStringExtra("mime"),
+                        intent.getLongExtra("requestId", 0));
+                context.sendBroadcast(new Intent(NativeBridgeProtocol.INSERT_RESULT)
+                    .putExtra("token", token).putExtra("result", result));
+            }
+        };
+        try {
+            IntentFilter insertFilter = new IntentFilter(NativeBridgeProtocol.INSERT);
+            if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(insert, insertFilter, senderPermission, main, Context.RECEIVER_EXPORTED);
+            else context.registerReceiver(insert, insertFilter, senderPermission, main);
+        } catch (RuntimeException | LinkageError unsupported) {
+            warn("Broadcast insert transport unavailable: " + unsupported.getClass().getSimpleName());
+        }
         controlRegistered = true;
     }
     private void observeWindow(View decor, Activity current) {
@@ -206,20 +225,27 @@ public final class SaoXposedModule extends XposedModule {
                 DiscordComposerPolicy discord = new DiscordComposerPolicy(loader, bridgeIo);
                 policy = discord;
                 editorSession = new NativeEditorSession(policy, modulePackage);
-                Class<?> root = Class.forName("com.discord.chat.input.views.ChatInputRootView", false, loader);
-                Method setter = root.getMethod("setListener", Class.forName(root.getName() + "$ChatInputListener", false, loader));
-                if (installed.add(setter)) hook(setter).intercept(chain -> {
-                    Object result = chain.proceed();
-                    if (!nativeActive) return result;
-                    EditText editor = discord.configuredEditor(chain.getThisObject());
-                    if (editor != null) {
-                        if (editorSession.owns(editor)) editorSession.clear();
-                        observeReceiver(editor);
-                        if (editor.isAttachedToWindow()) scanReceiverAfterLayout();
-                    }
-                    publishState();
-                    return result;
-                });
+                // Clients before 356 replaced/removed the root listener contract. The policy
+                // still leases the verified editor through its own receive-content MIMEs.
+                try {
+                    Class<?> root = Class.forName("com.discord.chat.input.views.ChatInputRootView", false, loader);
+                    Method setter = root.getMethod("setListener", Class.forName(root.getName() + "$ChatInputListener", false, loader));
+                    if (installed.add(setter)) hook(setter).intercept(chain -> {
+                        Object result = chain.proceed();
+                        if (!nativeActive) return result;
+                        EditText editor = discord.configuredEditor(chain.getThisObject());
+                        if (editor != null) {
+                            if (editorSession.owns(editor)) editorSession.clear();
+                            observeReceiver(editor);
+                            if (editor.isAttachedToWindow()) scanReceiverAfterLayout();
+                        }
+                        publishState();
+                        return result;
+                    });
+                } catch (ReflectiveOperationException | LinkageError absent) {
+                    if (one.njk.sao.BuildConfig.DEBUG) log(android.util.Log.DEBUG, "SAO",
+                        "Discord draft root unavailable; using editor receive-content: " + absent.getClass().getSimpleName());
+                }
                 composer = Class.forName("com.discord.chat.input.views.DCDChatInput", false, loader);
             } else {
                 policy = new WhatsappComposerPolicy();
@@ -562,6 +588,21 @@ public final class SaoXposedModule extends XposedModule {
         }
         @Override public int insert(Uri uri, String mimeType, String expected, long requestId) {
             enforceCaller();
+            return performInsert(uri, mimeType, expected, requestId);
+        }
+        int performInsertBroadcast(Uri uri, String mimeType, long requestId) {
+            if (!nativeActive || uri == null || !"content".equals(uri.getScheme()) ||
+                !(modulePackage + ".fileprovider").equals(uri.getAuthority())) return NativeInsertResult.REJECTED.wireValue;
+            try {
+                NativeInsertResult result = onMain(() -> editorSession != null &&
+                    editorSession.insertBroadcast(activity.get(), resumed, uri, mimeType, requestId));
+                return result.wireValue;
+            } catch (RuntimeException | LinkageError error) {
+                warn("Broadcast insert did not return a definitive result");
+                return NativeInsertResult.REJECTED.wireValue;
+            }
+        }
+        int performInsert(Uri uri, String mimeType, String expected, long requestId) {
             if (!nativeActive || uri == null || !"content".equals(uri.getScheme()) || !(modulePackage + ".fileprovider").equals(uri.getAuthority())) return NativeInsertResult.REJECTED.wireValue;
             if (!inserting.compareAndSet(false, true)) return NativeInsertResult.REJECTED.wireValue;
             boolean dispatching = false;

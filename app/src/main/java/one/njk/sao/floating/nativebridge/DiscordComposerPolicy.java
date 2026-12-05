@@ -6,8 +6,8 @@ import android.content.ClipData;
 import android.net.Uri;
 import android.os.Build;
 import android.view.ContentInfo;
-import android.view.inputmethod.InputConnection;
 import android.view.ViewParent;
+import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import java.lang.reflect.Field;
@@ -31,39 +31,67 @@ final class DiscordComposerPolicy implements ComposerPolicy {
     }
     DiscordComposerPolicy(ClassLoader loader, java.util.concurrent.Executor io) throws ReflectiveOperationException {
         editorType = Class.forName("com.discord.chat.input.views.DCDChatInput", false, loader);
-        rootType = Class.forName("com.discord.chat.input.views.ChatInputRootView", false, loader);
-        editorField = rootType.getDeclaredField("editText"); editorField.setAccessible(true);
-        revisionField = rootType.getDeclaredField("lastEditId"); revisionField.setAccessible(true);
-        listenerGetter = rootType.getMethod("getListener");
+        // Newer Discord clients renamed/removed the ChatInputRootView contract. Keep the
+        // opaque draft revision where it exists, and otherwise lease the verified editor
+        // by ownership. Neither route reads message text, recipients or channel IDs.
+        Class<?> root = null;
+        Field editor = null, revision = null;
+        Method listener = null;
+        try {
+            root = Class.forName("com.discord.chat.input.views.ChatInputRootView", false, loader);
+            editor = root.getDeclaredField("editText"); editor.setAccessible(true);
+            revision = root.getDeclaredField("lastEditId"); revision.setAccessible(true);
+            listener = root.getMethod("getListener");
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            root = null; editor = null; revision = null; listener = null;
+        }
+        rootType = root; editorField = editor; revisionField = revision; listenerGetter = listener;
         io.execute(() -> attachments = DiscordAttachmentContract.load(loader));
     }
     EditText configuredEditor(Object root) {
-        try { return rootType.isInstance(root) ? (EditText) editorField.get(root) : null; }
+        if (rootType == null || !rootType.isInstance(root)) return null;
+        try { return (EditText) editorField.get(root); }
         catch (IllegalAccessException | ClassCastException error) { return null; }
     }
     private Object owner(EditText view) {
-        if (!editorType.isInstance(view)) return null;
+        if (rootType == null || !editorType.isInstance(view)) return null;
         for (ViewParent parent = view.getParent(); parent != null; parent = parent.getParent())
             if (rootType.isInstance(parent)) return parent;
         return null;
     }
-    @Override public boolean isComposer(EditText view) {
+    private boolean legacyComposer(EditText view) {
         Object owner = owner(view);
-        try { return owner != null && editorField.get(owner) == view && listenerGetter.invoke(owner) != null; }
+        if (owner == null) return false;
+        try { return editorField.get(owner) == view && listenerGetter.invoke(owner) != null; }
         catch (ReflectiveOperationException | RuntimeException error) { return false; }
     }
+    @Override public boolean isComposer(EditText view) {
+        if (!editorType.isInstance(view)) return false;
+        return rootType == null ? viewMimeTypes(view).length > 0 : legacyComposer(view);
+    }
     @Override public String identity(Activity current, EditText view) {
-        Object root = owner(view); if (root == null || !isComposer(view)) return null;
-        try {
-            Object revision = revisionField.get(root); Object listener = listenerGetter.invoke(root);
-            if (!(revision instanceof String) || ((String) revision).isEmpty()) return null;
-            // Only the opaque draft revision and object ownership are inspected. No message text,
-            // recipient lists or guessed channel IDs. Native draft replacement revokes the lease.
-            String token = System.identityHashCode(root) + ":" + System.identityHashCode(listener) + ":" + revision;
-            return Arrays.toString(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception error) { return null; }
+        if (!isComposer(view)) return null;
+        Object root = owner(view);
+        if (root != null) {
+            try {
+                Object revision = revisionField.get(root); Object listener = listenerGetter.invoke(root);
+                if (!(revision instanceof String) || ((String) revision).isEmpty()) return null;
+                // Only the opaque draft revision and object ownership are inspected. No message text,
+                // recipient lists or guessed channel IDs. Native draft replacement revokes the lease.
+                String token = System.identityHashCode(root) + ":" + System.identityHashCode(listener) + ":" + revision;
+                return Arrays.toString(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
+            } catch (Exception error) { return null; }
+        }
+        // Newer clients expose no root/revision. Only object ownership is inspected; a fresh
+        // focused editor can renew that lease, but a changed draft text does not guess a chat.
+        String token = System.identityHashCode(view) + ":" + System.identityHashCode(view.getParent());
+        try { return Arrays.toString(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8))); }
+        catch (Exception error) { return null; }
     }
     @Override public boolean renewFocusedDraft() { return true; }
+    @Override public String videoStatus() {
+        return attachments == null ? "draft_unavailable" : "ready";
+    }
     @Override public String[] additionalMimeTypes(EditText view) {
         return attachments != null && isComposer(view) && attachments.supports(view.getContext()) ?
             new String[]{"video/mp4", "video/webm"} : new String[0];
@@ -74,15 +102,16 @@ final class DiscordComposerPolicy implements ComposerPolicy {
         if (contract == null) return null;
         NativeVideoMetadata metadata = NativeVideoMetadata.read(context, uri, mime);
         return (view, input) -> {
-            Object root = owner(view);
-            if (!(root instanceof android.view.View) || !isComposer(view) || !contract.supports(view.getContext())) return false;
+            if (!isComposer(view) || !contract.supports(view.getContext())) return false;
             if (!view.hasFocus() && !view.requestFocus()) return false;
-            return contract.insert((android.view.View) root, uri, mime, metadata);
+            // The contract resolves the composer's React root/tag on every client version.
+            return contract.insert(view, uri, mime, metadata);
         };
     }
     @Override public String[] mimeTypes(EditorInfo info) { return supportedTypes(info.contentMimeTypes); }
     @Override public String[] viewMimeTypes(EditText view) {
-        return Build.VERSION.SDK_INT >= 31 && isComposer(view) ? supportedTypes(view.getReceiveContentMimeTypes()) : new String[0];
+        return Build.VERSION.SDK_INT >= 31 && editorType.isInstance(view) ?
+            supportedTypes(view.getReceiveContentMimeTypes()) : new String[0];
     }
     @Override public boolean insertContent(EditText view, InputConnection input, Uri uri, String mimeType) {
         if (Build.VERSION.SDK_INT < 31 || viewMimeTypes(view).length == 0)

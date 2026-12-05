@@ -36,6 +36,21 @@ class ForegroundAppDetector @Inject constructor(@ApplicationContext private val 
     fun hasAccess(): Boolean = context.getSystemService(AppOpsManager::class.java)
         .checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
 
+    /** Root fallback for OEM builds where usage events are hidden but SAO has root access. */
+    suspend fun captureRoot(): String? = withContext(dispatchers.io) {
+        val process = try {
+            ProcessBuilder("su", "-c", "dumpsys window displays 2>/dev/null | grep -m1 mCurrentFocus")
+                .redirectErrorStream(true).start()
+        } catch (_: Exception) { return@withContext null }
+        val output = try {
+            val done = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+            if (!done) { process.destroyForcibly(); return@withContext null }
+            process.inputStream.bufferedReader().use { it.readText() }
+        } catch (_: Exception) { return@withContext null }
+        val pkg = Regex("([A-Za-z0-9_.]+)/").find(output)?.groupValues?.get(1) ?: return@withContext null
+        pkg.takeUnless { it == context.packageName }
+    }
+
     suspend fun capturePackage(): String? = withContext(dispatchers.io) { queries.withLock {
         if (!hasAccess()) return@withLock null
         try {

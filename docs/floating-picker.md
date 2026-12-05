@@ -156,7 +156,7 @@ See [gesture verification and screenshots](../diagnostics/picker-hold-drag/READM
 | Dock action | Payload and behavior |
 | --- | --- |
 | Copy | Copies the centered item: JPEG for ordinary static media, original GIF/video for animation, transparent 512 × 512 PNG for WhatsApp or a WebP for Telegram with Sticker preference (at most 799 px per side while **Fit Telegram stickers** is on, the source size while it is off). Actual copy status is inline. |
-| Paste | Explicitly copies, closes, and requests `ACTION_PASTE` once in the verified original editor, falling back to one root `KEYCODE_PASTE` only when Root Paste is enabled and the accessibility anchor cannot be used. Requires optional assistance. WhatsApp and WhatsApp Business receive the clipboard media through a gallery copy under `Pictures/SAO` (or `Movies/SAO`) with an explicit read grant, because those hosts cannot resolve SAO's FileProvider authority on current Android 15 builds; other apps keep the exported FileProvider URI. Without Vector, Discord accepts image URIs including GIFs, while video and Instagram clipboard Paste remain unavailable. Never presses Send. |
+| Paste | Explicitly copies, closes, and requests `ACTION_PASTE` once in the verified original editor, falling back to one root `KEYCODE_PASTE` only when Root Paste is enabled and the accessibility anchor cannot be used. Requires optional assistance. WhatsApp and WhatsApp Business receive the clipboard media through a gallery copy under `Pictures/SAO` (or `Movies/SAO`) with an explicit read grant, because those hosts cannot resolve SAO's FileProvider authority on current Android 15 builds; Discord uses that gallery copy too. Other apps keep the exported FileProvider URI. Without Vector, Discord accepts image URIs including GIFs, while video and Instagram clipboard Paste remain unavailable. Never presses Send. |
 | Sticker | Telegram/fork: static WebP of at most 512 KiB, keeping the source aspect ratio and fitted within 799 px per side unless **Fit Telegram stickers** is off, sent through the client's document route to the exact originating/configured package. Provider MIME remains image/webp. WhatsApp: optional verified native LSPosed handler. Disabled for GIF/video or absent capability. |
 | Instagram Paste | Optional API-102 bridge; a verified original-DM lease sends photos through the keyboard handler and MP4/WebM through the compatible gallery handler. GIF retains the DM recipient picker. |
 | Media / Attach / DM | Ordinary media handoff to the exact supported app, or Android sharesheet when the target is unknown. Discord labels this action Attach and receives original GIF/video bytes with their MIME and a URI read grant. Instagram uses only its exported DM receiver, labeled DM; no Feed/Stories fallback. See [Instagram delivery](instagram-dm-delivery.md) for APK evidence and authenticated-client limits. |
@@ -226,7 +226,12 @@ clipboard available for manual paste.
 **Root Paste assistance** is a separate opt-in for devices where the accessibility service is
 blocked in the target app. When it is enabled, Paste still prefers a verified native handler
 and then the captured accessibility editor; only when neither can dispatch does SAO run one
-`su -c` root command. That command polls the window manager until the target package owns the
+`su -c` root command. Discord also receives its clipboard media through a gallery copy under
+`Pictures/SAO` (or `Movies/SAO`) with an explicit read grant, like WhatsApp, because those hosts
+cannot resolve SAO's FileProvider authority on current Android 15 builds. If an advertised
+Discord native lease is definitively rejected before dispatch, the same explicit Paste falls
+back once to that prepared clipboard editor, and from there to Root Paste when enabled. An
+uncertain native result is never retried. That command polls the window manager until the target package owns the
 focused window, then waits for that package's input connection to become the served editor,
 all within bounded timeouts. If the input-method diagnostics are unavailable it falls back to
 a short fixed settle before sending `KEYCODE_PASTE`. The clipboard payload and read grant are

@@ -14,13 +14,14 @@ def adapter = tasks.register('syncProductionAdapter', Sync) {
     include 'one/njk/sao/floating/nativebridge/DiscordComposerPolicy.java'
     include 'one/njk/sao/floating/nativebridge/NativeEditorSession.java'
     include 'one/njk/sao/floating/nativebridge/PreparedNativeContent.java'
+    include 'one/njk/sao/floating/nativebridge/NativeContentPreparation.java'
     include 'one/njk/sao/floating/nativebridge/DiscordAttachmentContract.java'
     include 'one/njk/sao/floating/nativebridge/NativeVideoMetadata.java'
     into layout.buildDirectory.dir('generated/production-adapter')
 }
 def fixtures = tasks.register('syncFixtures', Sync) {
-    from('../../../app/src/main/assets/floating') { include 'happy.png'; rename 'happy.png', 'still.png' }
-    from('../../../app/src/main/assets/floating') { include 'hello.gif'; rename 'hello.gif', 'motion.gif' }
+    from('../../../app/src/androidTest/assets/floating') { include 'happy.png'; rename 'happy.png', 'still.png' }
+    from('../../../app/src/androidTest/assets/floating') { include 'hello.gif'; rename 'hello.gif', 'motion.gif' }
     from('../../../app/src/androidTest/assets') {
         include 'preview-video.mp4', 'preview-video.webm'
         rename 'preview-video', 'motion'

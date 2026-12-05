@@ -139,14 +139,11 @@ public class NativeDiscordProbe extends Instrumentation {
                     DiscordAttachmentContract attachments = DiscordAttachmentContract.load(loader);
                     if (attachments == null) throw new IllegalStateException("Video draft event contract changed");
                     JSONArray events = new JSONArray();
+                    Class<?> readable = loader.loadClass("com.facebook.react.bridge.ReadableMap");
                     for (var video : videos.entrySet()) {
                         Uri uri = Uri.parse("content://one.njk.sao.discordprobe.fixtures/"+video.getKey());
-                        Object event = attachments.event(7, 77, uri, ProbeProvider.TYPES.get(video.getKey()), video.getValue());
-                        Object data = event.getClass().getMethod("getEventData").invoke(event);
-                        Class<?> readable = loader.loadClass("com.facebook.react.bridge.ReadableMap");
+                        Object data = attachments.payload(uri, ProbeProvider.TYPES.get(video.getKey()), video.getValue());
                         events.put(new JSONObject().put("file",video.getKey())
-                            .put("name",event.getClass().getMethod("getEventName").invoke(event))
-                            .put("tag",event.getClass().getMethod("getViewTag").invoke(event))
                             .put("uri",readable.getMethod("getString",String.class).invoke(data,"url"))
                             .put("mime",readable.getMethod("getString",String.class).invoke(data,"type"))
                             .put("width",readable.getMethod("getInt",String.class).invoke(data,"width"))
