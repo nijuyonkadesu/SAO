@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.InputDevice
 import android.widget.EditText
 import androidx.core.view.isVisible
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
@@ -20,6 +21,9 @@ import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -66,6 +70,7 @@ class ImmichSearchDeviceTest {
             flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
         previous = access.sources().current(); access.sources().restore(SourceCatalog()); access.browseSession().reset()
+        randomCalls.set(0); randomTags.set(false); rejectRandom.set(false)
         val png = InstrumentationRegistry.getInstrumentation().context.assets.open("floating/happy.png").use { it.readBytes() }
         val video = instrumentation.context.assets.open("preview-video.webm").use { it.readBytes() }
         server = MockWebServer().apply {
@@ -709,6 +714,42 @@ class ImmichSearchDeviceTest {
         assertEquals("VIDEO", scoped.getJSONObject("type").getJSONArray("in").getString(0))
     }
 
+    @Test fun randomResultsKeepAppendingOnEveryScroll() = runBlocking {
+        randomTags.set(true)
+        profile = profile.changeConnection(profile.testConnection().copy(albumId = "a1ff3b80-344f-48f0-8a15-c2dd47f6ff2a"))
+        access.sources().upsert(profile, true)
+        access.sources().selectFloating(profile.id)
+        val dispatchers = FloatingDispatchers()
+        val source = access.mediaSource()
+        lateinit var model: PickerViewModel
+        instrumentation.runOnMainSync {
+            model = PickerViewModel(source, FloatingPreferences(app), MediaExports(app, source),
+                ClipboardPublisher(app, dispatchers), access.browseSession(), SavedStateHandle())
+        }
+        model.pickerVisible(true)
+        val collector = launch { model.state.collect { } }
+        val deadline = System.currentTimeMillis() + 20_000
+        try {
+            while (model.state.value.loading && System.currentTimeMillis() < deadline) delay(50)
+            model.lucky()
+            while (model.state.value.items.size < 100 && System.currentTimeMillis() < deadline) delay(50)
+            assertEquals(100, model.state.value.items.size)
+            assertTrue("Random results must always offer another batch", model.state.value.hasMore)
+            val first = model.state.value.items.map { it.id }
+            val calls = randomCalls.get()
+            for (batch in 2..4) {
+                model.loadMore(model.state.value.items.size - 1)
+                while ((model.state.value.items.size < batch * 100 || randomCalls.get() < calls + batch - 1) &&
+                    System.currentTimeMillis() < deadline) delay(50)
+                assertEquals("Batch $batch must append, not replace", batch * 100, model.state.value.items.size)
+                assertTrue(model.state.value.hasMore)
+            }
+            assertEquals(4, randomCalls.get())
+            assertEquals(400, model.state.value.items.map { it.id }.distinct().size)
+            assertTrue(model.state.value.items.map { it.id }.containsAll(first))
+        } finally { collector.cancel(); model.pickerVisible(false) }
+    }
+
     @Test fun luckyReshufflesOnDemandAndRestoresTheBatchAndFocusWithoutRecopy() {
         var firstIds = emptyList<String>()
         var focused: MediaIdentity? = null
@@ -765,7 +806,7 @@ class ImmichSearchDeviceTest {
         ActivityScenario.launch<PickerActivity>(PickerActivity.intent(app, null, null)).use { scenario ->
             await(scenario, "Reopening must retain the batch and focus") { !model(it).state.value.loading && model(it).query.value.randomRequest == nonce && model(it).focusedId == focused }
             assertEquals(1, randomCalls.get())
-            scenario.onActivity { model(it).loadMore(99); it.findViewById<View>(R.id.search_toggle).performClick() }
+            scenario.onActivity { it.findViewById<View>(R.id.search_toggle).performClick() }
             await(scenario, "Shuffle again must be available") { it.findViewById<View>(R.id.search_lucky).isEnabled }
             screenshot("search-lucky-controls.png")
             scenario.onActivity { it.findViewById<View>(R.id.search_lucky).performClick() }

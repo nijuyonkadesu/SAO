@@ -110,9 +110,11 @@ Expanded search also exposes **Lucky**, labelled **I’m feeling lucky** in the
 options panel. It clears search text and requests a random batch from the current
 source, retaining emoji, People/Places/Media and configured album constraints.
 Immich selects up to 100 items server-side across the eligible library; other providers implement their own random page. This is not a shuffle of already-loaded
-Context results. **Shuffle** / **Shuffle again** requests another batch. The
-batch has no automatic pagination, so scrolling cannot create an endless series
-of random requests. Different batches can overlap.
+Context results. **Shuffle** / **Shuffle again** requests another batch.
+Scrolling near the end of a random batch now appends another
+sample from the same request, using the normal load-more path with no continuation cursor;
+items are deduplicated by identity but different batches can overlap. Each appended batch is
+one explicit scroll-triggered read, with no polling or background pagination.
 
 Lucky clears the current selection without changing the clipboard. It retains
 the batch and focal card through reopening/recreation in the same process.

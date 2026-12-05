@@ -210,10 +210,14 @@ class PickerViewModel @Inject constructor(private val source: MediaSource,
                 session.rememberResults(snapshot)
             }
             var current = requireNotNull(snapshot)
+            val random = query.randomRequest != null
             var pageError = current.interrupted
             var pageErrorMessage: Int? = if(current.interrupted) one.njk.sao.R.string.source_all_interrupted else null
             while (true) {
-                emit(PickerState(current.items, loading = false, error = pageError, query = query, hasMore = current.nextCursor != null, sourceId = sourceId, errorMessage = pageErrorMessage))
+                // A random batch has no continuation cursor: each scroll-triggered page is a
+                // fresh sample from the same request, so more results are always available.
+                emit(PickerState(current.items, loading = false, error = pageError, query = query,
+                    hasMore = random || current.nextCursor != null, sourceId = sourceId, errorMessage = pageErrorMessage))
                 requestingPage = false
                 val updated = pageRequests.receive()
                 val cursor = if(updated) null else current.nextCursor
@@ -225,7 +229,7 @@ class PickerViewModel @Inject constructor(private val source: MediaSource,
                     val merged = if(updated) {
                         val latest=page.items.associateBy { it.identityKey }
                         current.items.map { latest[it.identityKey] ?: it } + page.items
-                    } else if(cursor==null) page.items else current.items + page.items
+                    } else if(cursor==null && !random) page.items else current.items + page.items
                     current = PickerResultsSnapshot(sourceId, query,
                         uniqueItems(merged),
                         page.nextCursor?.takeUnless { it in seen }, seen, page.interrupted)
